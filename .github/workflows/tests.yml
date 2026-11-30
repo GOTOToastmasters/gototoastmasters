@@ -55,9 +55,12 @@ jobs:
       - name: Show the runner's Node
         run: node --version && npm --version
 
-      # `npm install`, not `npm ci`: tests/package-lock.json is gitignored, so there is no
-      # lockfile to install from. Committing one would make this reproducible — see the PR
-      # adding this workflow.
+      # `npm install`, not `npm ci`: tests/package-lock.json is gitignored, and stays that
+      # way — decided on the PR that added this workflow. `npm ci` would pin jsdom and its
+      # tree exactly, so a bad upstream release could not reach a green PR; the cost is a
+      # committed lockfile to maintain for a dev-only dependency that nothing ships. The
+      # suites test this repo's own code, not jsdom, so the pin buys little. If a jsdom
+      # release ever does break a run, that is the moment to reconsider.
       - name: Install test dependencies
         working-directory: tests
         run: npm install --no-audit --no-fund
