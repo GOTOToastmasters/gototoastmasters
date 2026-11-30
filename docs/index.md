@@ -17,7 +17,7 @@ We are a toastmasters club, part of Toastmasters International, a nonprofit educ
   Keep in step with the structured data in theme/main.html.
 -->
 
-- **When:** approximately monthly on a Tuesday evening (which week of the month varies). See [upcoming events](events.md) for dates.
+- **When:** our regular meeting is the **2nd Tuesday of the month**. Contests and special events usually take a 4th Tuesday instead, and December and January are given over to them, so always check [upcoming events](events.md) for the dates that actually apply.
 - **Time:** pre-meeting social from 5:30pm, seated by 6pm, finishing at 9:30pm.
 - **Where:** Mail Exchange Hotel, 688 Bourke Street, Melbourne VIC 3000 — in the Melbourne CBD. Our formal dinner meetings are currently held there.
 - **Guests:** welcome. Please pre-book, ideally at least a week in advance, on [Eventbrite](https://www.eventbrite.com.au/o/goto-toastmasters-111570638511). Guests pay a fee to cover their meal: the standard guest fee is $55, and booking early may be cheaper while late notice may cost more.
