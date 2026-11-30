@@ -6,11 +6,18 @@
   content (docs/index.md, docs/pitch.md, mkdocs.yml). Do not add details that
   are not published on the site.
 
-  Placeholders still to fill in (deliberately left out of the JSON so the live
-  markup stays valid — add each field once the fact is confirmed):
-    TODO(logo):     "logo" — a club-specific logo URL. The site header uses the
-                    Toastmasters International masthead, which is TI's logo, not
-                    the club's, so it is not used here.
+  No placeholders remain. If a future field needs one, leave it out of the JSON
+  rather than emitting an empty or invented value — a missing field costs nothing,
+  a wrong one is published misinformation.
+
+  The two images under docs/assets/img/ are the club's own artwork, not Toastmasters
+  International's. The site header still shows TI's masthead (mkdocs.yml), which is
+  TI's logo rather than ours, so it is deliberately not what "logo" points at here.
+  goto-toastmasters-logo.png is the circular mark cut from the banner: the banner
+  clipped the circle at the top, bottom and right edge, so those arcs were restored
+  by drawing the disc underneath the crop. Only flat colour was ever clipped — the
+  wordmark and microphone sit well inside — so nothing in the mark is reconstructed
+  artwork.
 #}
 {% block extrahead %}
   {{ super() }}
@@ -21,6 +28,8 @@
     "@id": "https://gototoastmasters.com.au/#organization",
     "name": "GOTO Toastmasters",
     "url": "https://gototoastmasters.com.au/",
+    "logo": "https://gototoastmasters.com.au/assets/img/goto-toastmasters-logo.png",
+    "image": "https://gototoastmasters.com.au/assets/img/goto-toastmasters-banner.png",
     "description": "A Toastmasters dinner club that meets approximately monthly on a Tuesday evening in the Melbourne CBD for dinner and a meeting, helping members build public speaking and leadership skills.",
     "foundingDate": "2024-05-04",
     "identifier": "28677573",
