@@ -13,17 +13,26 @@
 # pull_request_target would run PR-authored code against a write-scoped token. Nothing here
 # justifies that risk.
 #
-# Action versions are pinned to v7 to match deploy.yml. This is not cosmetic: the first
-# version of this workflow pinned @v4 and every run ended in `startup_failure` — no logs,
-# no annotation, nothing to read — while deploy.yml kept passing on @v7 in the same repo.
-# Keep these in step with deploy.yml rather than letting them drift back.
+# ONLY TWO ACTIONS ARE PERMITTED IN THIS REPO:
 #
-# This workflow does depend on actions/checkout and actions/setup-node, so a restrictive
-# org Actions policy could also startup_failure it, the way deploy.yml did in August 2026.
-# The difference is that this one is PR-triggered, so the failure shows as a red check in
-# front of whoever opened the PR, rather than on a push run nobody watches.
-# deploy-watchdog.yml takes the other approach and uses no actions at all, because nothing
-# would have been watching it.
+#     actions/checkout@*
+#     actions/setup-python@*
+#
+# Anything else — including actions/setup-node — is rejected by the Actions policy before
+# the job starts. The run ends in `startup_failure` with no logs, no annotation and no
+# error surfaced through the API, so it tells you nothing about why. Two runs were lost to
+# this before the allowlist was known; it is written down here so a third is not.
+#
+# That is why this workflow uses the Node already installed on the runner instead of
+# setting one up. ubuntu-latest ships Node and npm preinstalled, which is all the suites
+# need — they are plain node plus jsdom, with no version-specific behaviour. The versions
+# are echoed below so that if a runner image bump ever breaks something, the log says which
+# versions it broke on.
+#
+# deploy-watchdog.yml goes further and uses no actions at all, but for a different reason:
+# it watches for deploys going silent, so it must not share a failure mode with the thing
+# it watches. This workflow is PR-triggered, so a startup failure at least shows as a red
+# check in front of whoever opened the PR.
 
 name: Tests
 
@@ -43,13 +52,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 'lts/*'   # floating, like deploy.yml's python-version: 3.x
+      - name: Show the runner's Node
+        run: node --version && npm --version
 
       # `npm install`, not `npm ci`: tests/package-lock.json is gitignored, so there is no
-      # lockfile to install from. Committing one would make this reproducible and let
-      # setup-node cache the download — see the PR adding this workflow.
+      # lockfile to install from. Committing one would make this reproducible — see the PR
+      # adding this workflow.
       - name: Install test dependencies
         working-directory: tests
         run: npm install --no-audit --no-fund
