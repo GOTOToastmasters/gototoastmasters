@@ -205,6 +205,7 @@
     .pill-active    { background: #d1fae5; color: #065f46; }
     .pill-lapsed    { background: #fee2e2; color: #991b1b; }
     .pill-rejected  { background: #f3f4f6; color: #374151; }
+    .pill-guest     { background: #e0e7ff; color: #3730a3; }
     .pill-review    { background: #fce7f3; color: #9d174d; }
 
     /* Badge workflow statuses (Member List → Badge Status) */
@@ -336,6 +337,64 @@
     }
     #loading-overlay.hidden { display: none; }
 
+    /* Used instead of prompt() wherever a committee action needs more than a yes/no.
+       prompt() takes free text, and the two fields below both have a closed set of
+       valid answers, so a text box can only generate mistakes to validate. */
+    #ask-dialog {
+      /* The global `* { margin: 0 }` reset at the top of this file kills the UA's
+         `margin: auto` on <dialog>, which is what centres a modal one. Without this
+         the dialog renders hard against the top-left corner. */
+      margin: auto;
+      border: none;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 0;
+      max-width: 420px;
+      width: calc(100% - 32px);
+      color: var(--text);
+      font-family: inherit;
+    }
+    #ask-dialog::backdrop { background: rgba(26,26,46,.45); }
+    #ask-dialog .ask-head {
+      padding: 18px 22px 0;
+    }
+    #ask-dialog h3 { margin: 0 0 4px; font-size: 1rem; }
+    #ask-dialog .ask-sub { margin: 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+    #ask-dialog .ask-body { padding: 16px 22px 4px; }
+    #ask-dialog label {
+      display: block;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 5px;
+    }
+    #ask-dialog select {
+      width: 100%;
+      padding: 9px 10px;
+      margin-bottom: 14px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      font-family: inherit;
+      font-size: .85rem;
+      background: var(--card);
+      color: var(--text);
+    }
+    #ask-dialog select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #ask-dialog .ask-note {
+      font-size: .75rem;
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 0 0 14px;
+    }
+    #ask-dialog .ask-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 0 22px 20px;
+    }
+
     /* ── Back button ───────────────────────────────── */
     .back-btn {
       display: inline-flex;
@@ -401,6 +460,21 @@
   <div class="spinner"></div>
   <span id="loading-text">Loading…</span>
 </div>
+
+<!-- ── Ask dialog (see askForm) ──────────────────── -->
+<dialog id="ask-dialog">
+  <form id="ask-form" method="dialog">
+    <div class="ask-head">
+      <h3 id="ask-title"></h3>
+      <p class="ask-sub" id="ask-sub"></p>
+    </div>
+    <div class="ask-body" id="ask-fields"></div>
+    <div class="ask-actions">
+      <button type="button" class="btn btn-ghost btn-sm" id="ask-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary btn-sm" id="ask-confirm">Confirm</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- ── Login view ───────────────────────────────── -->
 <div id="login-view">
@@ -721,7 +795,10 @@ let _memberFilter = { text: '', status: '' };
 function filterMembers(status) { _memberFilter.status = status; showView('members'); }
 
 function renderMembers() {
-  const statuses = ['', 'Prospect', 'Invoiced', 'Active', 'Lapsed', 'Rejected'];
+  // 'Guest' is a real Member List status: someone who has visited but not joined.
+  // It was missing here, so guests could not be filtered for at all — which is also
+  // why nobody noticed they had no way through the hub. See member-system#5.
+  const statuses = ['', 'Guest', 'Prospect', 'Invoiced', 'Active', 'Lapsed', 'Rejected'];
   const f = _memberFilter;
 
   const rows = memberList.filter(m => {
@@ -986,6 +1063,7 @@ function renderMemberDetail(data) {
 
   const isProspect = (status === 'Prospect');
   const isLapsed   = (status === 'Lapsed');
+  const isGuest    = (status === 'Guest');
 
   // Legal name only — this link is for identity checking against public
   // records (CONTEXT.md §4). Previously concatenated `name` with InvoiceName,
@@ -1008,7 +1086,7 @@ function renderMemberDetail(data) {
   }
   // ── Member Management ───────────────────────────────────────────────────────
   else {
-    html += renderMemberManagement(m, invoice, onboarding, isLapsed);
+    html += renderMemberManagement(m, invoice, onboarding, isLapsed, isGuest);
   }
 
   html += '</div>'; // close card
@@ -1260,7 +1338,7 @@ function renderChecklist() {
     </div>`;
 }
 
-function renderMemberManagement(m, invoice, onboarding, isLapsed) {
+function renderMemberManagement(m, invoice, onboarding, isLapsed, isGuest) {
   const name        = displayName(m);
   const hasPaidDate = !!m.invoice_paid_date;
   const isActive    = norm(m.status) === 'active';
@@ -1386,6 +1464,9 @@ function renderMemberManagement(m, invoice, onboarding, isLapsed) {
         : ''}
       ${isLapsed
         ? `<button class="btn btn-warning btn-sm" onclick="reinstateFlow('${esc(m.email)}')">Reinstate</button>`
+        : ''}
+      ${isGuest
+        ? `<button class="btn btn-primary btn-sm" onclick="approveGuestFlow('${esc(m.email)}')">Approve &amp; Invoice</button>`
         : ''}
       ${isActive
         ? `<button class="btn btn-ghost btn-sm" onclick="sendRenewalInvoice('${esc(m.email)}')">Send Renewal Invoice</button>`
@@ -1848,15 +1929,190 @@ async function markChecklistStep(email, key, colName, returnTo) {
   }
 }
 
+// ── Rejoining: reinstate a lapsed member, or approve a guest ────────────────────
+//
+// Both call one server implementation (hubRejoin_) and differ only in which status
+// they accept and what gets billed. See member-system ADR-0008.
+//
+// The month was a free-text prompt() before this. Two things were wrong with that:
+// a typo reached calculateMembershipFee as NaN and surfaced as "No valid SKU matching
+// NaNH1", and there was no way to choose a term at all — the server was hardcoded to
+// six months, so a member asking to start next February could not be invoiced for the
+// right one. Both fields have a closed set of valid answers, so they are selects.
+
+const TERM_OPTIONS = [
+  { value: '6month',  label: 'One period — pro rata to the end of it' },
+  { value: '12month', label: 'Two periods — rest of this one, plus all of the next' },
+];
+
+const GUEST_CATEGORY_OPTIONS = [
+  { value: 'New Member',         label: 'New Member — never been a Toastmaster' },
+  { value: 'Existing TM Member', label: 'Existing TM Member — transferring or dual' },
+];
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+                     'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * Which period a month falls in. Mirrors derivePeriodForMonth in fees.js:
+ * H2 = May–Sep, H1 = Oct–Apr, and the period year is the year the period ENDS.
+ *
+ * Kept client-side for labelling only. The fee is always calculated server-side from
+ * the month that gets posted — this never decides what anyone is charged, so the two
+ * copies drifting would mislabel a dropdown, not misprice a membership.
+ */
+function periodForMonth(ym) {
+  const yr = parseInt(ym.split('-')[0], 10);
+  const mo = parseInt(ym.split('-')[1], 10);
+  const period     = (mo >= 5 && mo <= 9) ? 'H2' : 'H1';
+  const periodYear = (mo >= 5 && mo <= 9) ? yr : (mo >= 10 ? yr + 1 : yr);
+  return { period, periodYear, key: period + ' ' + periodYear };
+}
+
+function thisMonthYm() {
+  const now = new Date();
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+}
+
+/**
+ * Months offerable as a membership start: the whole of the current period, plus the
+ * whole of the next one.
+ *
+ * Earlier months of the current period are included on purpose — a reinstatement
+ * agreed in January and actioned in February should be able to start in January.
+ * Anything beyond the next period is not offered: the Products tab has no SKU for it,
+ * so the server would reject it anyway.
+ */
+function rejoinMonthOptions() {
+  const start = currentPeriodStart();
+  const keys  = [periodForMonth(start).key];
+  const out   = [];
+  let y = parseInt(start.split('-')[0], 10);
+  let m = parseInt(start.split('-')[1], 10);
+
+  for (let i = 0; i < 24; i++) {
+    const ym = y + '-' + String(m).padStart(2, '0');
+    const k  = periodForMonth(ym).key;
+    if (keys.indexOf(k) < 0) {
+      if (keys.length >= 2) break;
+      keys.push(k);
+    }
+    out.push({ value: ym, label: MONTH_NAMES[m - 1] + ' ' + y + ' — ' + k });
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+/** Today, when today is offerable; otherwise the start of the current period. */
+function defaultRejoinMonth() {
+  const now     = thisMonthYm();
+  const options = rejoinMonthOptions();
+  return options.some(o => o.value === now) ? now : currentPeriodStart();
+}
+
+/**
+ * A modal with selects, in place of a chain of prompt() calls.
+ *
+ * Resolves to an object of name → value, or null if the committee member cancelled.
+ * Cancel, Escape and the backdrop all resolve null, so an abandoned dialog can never
+ * be read as a confirmed answer.
+ *
+ * opts: { title, subtitle, note, confirmLabel, fields: [{ name, label, options, value }] }
+ */
+function askForm(opts) {
+  const dlg = document.getElementById('ask-dialog');
+  document.getElementById('ask-title').textContent = opts.title || '';
+  document.getElementById('ask-sub').textContent   = opts.subtitle || '';
+  document.getElementById('ask-confirm').textContent = opts.confirmLabel || 'Confirm';
+
+  const fields = opts.fields || [];
+  document.getElementById('ask-fields').innerHTML =
+    fields.map(f =>
+      '<label for="ask-f-' + esc(f.name) + '">' + esc(f.label) + '</label>' +
+      '<select id="ask-f-' + esc(f.name) + '" name="' + esc(f.name) + '">' +
+      f.options.map(o =>
+        '<option value="' + esc(o.value) + '"' +
+        (o.value === f.value ? ' selected' : '') + '>' + esc(o.label) + '</option>'
+      ).join('') +
+      '</select>'
+    ).join('') +
+    (opts.note ? '<p class="ask-note">' + esc(opts.note) + '</p>' : '');
+
+  const form      = document.getElementById('ask-form');
+  const cancelBtn = document.getElementById('ask-cancel');
+
+  return new Promise(resolve => {
+    let settled = false;
+
+    function readAnswers() {
+      const answers = {};
+      fields.forEach(f => {
+        answers[f.name] = document.getElementById('ask-f-' + f.name).value;
+      });
+      return answers;
+    }
+    function finish(value) {
+      if (settled) return;
+      settled = true;
+      form.removeEventListener('submit', onSubmit);
+      cancelBtn.removeEventListener('click', onCancelClick);
+      dlg.removeEventListener('cancel', onEscape);
+      dlg.removeEventListener('close', onClose);
+      resolve(value);
+    }
+
+    // Resolution hangs off `submit`, not `close`. A <form method="dialog"> submission
+    // closes the dialog and sets returnValue, but Chromium does not reliably fire a
+    // `close` event for it — verified in the preview pane on this page: submit fires,
+    // dlg.open goes false, dlg.returnValue is 'confirm', and no close event arrives.
+    // Hanging the promise off `close` meant Confirm silently did nothing: the dialog
+    // vanished, the promise never settled, and no invoice was ever generated.
+    //
+    // `close` is still listened for, as a backstop for engines that do fire it. The
+    // `settled` guard makes whichever arrives first the one that counts.
+    function onSubmit()      { finish(readAnswers()); }
+    function onCancelClick() { dlg.close('cancel'); finish(null); }
+    function onEscape()      { finish(null); }
+    function onClose()       { finish(dlg.returnValue === 'confirm' ? readAnswers() : null); }
+
+    form.addEventListener('submit', onSubmit);
+    cancelBtn.addEventListener('click', onCancelClick);
+    dlg.addEventListener('cancel', onEscape);   // Escape
+    dlg.addEventListener('close', onClose);
+
+    dlg.returnValue = '';
+    document.getElementById('ask-confirm').value = 'confirm';
+    dlg.showModal();
+  });
+}
+
 async function reinstateFlow(email) {
-  const month = prompt(
-    'Joining month for renewal (YYYY-MM):',
-    currentPeriodStart()
-  );
-  if (!month) return;
+  const answers = await askForm({
+    title:        'Reinstate a lapsed member',
+    subtitle:     'Generates a renewal invoice and moves them to Invoiced. Nothing is ' +
+                  'emailed until you send it from the invoice.',
+    confirmLabel: 'Generate renewal invoice',
+    note:         'Billed as a Renewal: they are an existing Toastmaster resolving a ' +
+                  'lapsed membership, so no joining fee applies. Periods run May–Sep ' +
+                  'and Oct–Apr.',
+    fields: [
+      { name: 'joiningMonth', label: 'Membership starts',
+        options: rejoinMonthOptions(), value: defaultRejoinMonth() },
+      { name: 'termLength',   label: 'Term',
+        options: TERM_OPTIONS, value: '6month' },
+    ],
+  });
+  if (!answers) return;
+
   showLoading('Reinstating…');
   try {
-    const result = await hubPost({ action: 'reinstate', memberEmail: email, joiningMonth: month });
+    const result = await hubPost({
+      action:      'reinstate',
+      memberEmail: email,
+      joiningMonth: answers.joiningMonth,
+      termLength:   answers.termLength,
+    });
     if (result.error) throw new Error(result.error);
     await refreshData();
     openMember(email);
@@ -1864,6 +2120,58 @@ async function reinstateFlow(email) {
   } catch (err) {
     hideLoading();
     showError('Reinstatement failed: ' + err.message);
+  }
+}
+
+/**
+ * Approve a guest who has applied to join.
+ *
+ * The category is asked for, not inferred. It decides whether they pay the joining
+ * fee, and the server refuses to guess for exactly that reason — so the dialog
+ * pre-selects whatever they told the join form and makes the committee confirm it.
+ */
+async function approveGuestFlow(email) {
+  const member = memberList.find(m => (m.email || '') === email) || {};
+  const stored = (member.membership_category || '').trim();
+  const prefill = GUEST_CATEGORY_OPTIONS.some(o => o.value === stored) ? stored : '';
+
+  const answers = await askForm({
+    title:        'Approve a guest and invoice them',
+    subtitle:     'Generates a joining invoice and moves them to Invoiced. Nothing is ' +
+                  'emailed until you send it from the invoice.',
+    confirmLabel: 'Generate joining invoice',
+    note:         prefill
+      ? 'Category pre-selected from their join form. Check it — it decides whether ' +
+        'the joining fee is charged.'
+      : 'Their row does not record whether they are already a Toastmaster, so pick one. ' +
+        'It decides whether the joining fee is charged.',
+    fields: [
+      { name: 'membershipCategory', label: 'Membership category',
+        options: GUEST_CATEGORY_OPTIONS, value: prefill || 'New Member' },
+      { name: 'joiningMonth', label: 'Membership starts',
+        options: rejoinMonthOptions(), value: defaultRejoinMonth() },
+      { name: 'termLength',   label: 'Term',
+        options: TERM_OPTIONS, value: '6month' },
+    ],
+  });
+  if (!answers) return;
+
+  showLoading('Approving…');
+  try {
+    const result = await hubPost({
+      action:             'approveGuest',
+      memberEmail:        email,
+      joiningMonth:       answers.joiningMonth,
+      termLength:         answers.termLength,
+      membershipCategory: answers.membershipCategory,
+    });
+    if (result.error) throw new Error(result.error);
+    await refreshData();
+    openMember(email);
+    showToast('Joining invoice generated. Review and send when ready.');
+  } catch (err) {
+    hideLoading();
+    showError('Guest approval failed: ' + err.message);
   }
 }
 
