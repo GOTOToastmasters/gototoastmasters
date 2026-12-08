@@ -6,14 +6,6 @@ _This page updates automatically from the meeting schedule._
 
 ## Special
 
-**Tuesday 8 December 2026** &nbsp;·&nbsp; 5:30 PM AEST &nbsp;·&nbsp; Melbourne CBD
-
-[View agenda on Easy-Speak ↗](https://easy-speak.org/view_meeting.php?t=636319)
-
----
-
-## Special
-
 **Sunday 24 January 2027** &nbsp;·&nbsp; 5:30 PM AEST &nbsp;·&nbsp; Melbourne CBD
 
 [View agenda on Easy-Speak ↗](https://easy-speak.org/view_meeting.php?t=636320)
