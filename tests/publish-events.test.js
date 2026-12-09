@@ -148,6 +148,17 @@ A.eq(evs.map((e) => e.name), ['Contest', 'Regular', 'Special </script><b>'], 'na
 A.eq(evs[0].eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode', 'offline attendance');
 A.eq(evs[0].eventStatus, 'https://schema.org/EventScheduled', 'scheduled');
 A.eq(evs[0].location.name, 'Mail Exchange Hotel', 'venue matches the home page');
+// These are the site's only Events now that the home page's recurring one is gone,
+// so they have to carry the full venue address rather than leaning on it.
+A.eq(evs[0].location.address, {
+  '@type': 'PostalAddress',
+  streetAddress: '688 Bourke Street',
+  addressLocality: 'Melbourne',
+  addressRegion: 'VIC',
+  postalCode: '3000',
+  addressCountry: 'AU',
+}, 'full postal address, not just the suburb');
+A.ok(/goto-toastmasters-banner\.png$/.test(evs[0].image), 'image is the club\'s own banner');
 A.eq(evs[0].offers.price + ' ' + evs[0].offers.priceCurrency, '55 AUD', 'standard guest fee');
 A.eq(evs[1].offers.url, EB, 'offer url is the row\'s Eventbrite link');
 A.eq(evs[0].offers.url, 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511', 'no link: falls back to the organiser page');
