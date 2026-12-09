@@ -1029,12 +1029,16 @@ function publishEvents_() {
 /**
  * schema.org Event JSON-LD for the upcoming meetings, as a <script> block for the
  * foot of events.md, or '' when there are none. One Event per dated meeting, so
- * search engines get a concrete startDate for each; the home page keeps its single
- * recurring Event (theme/main.html) to describe the schedule.
+ * search engines get a concrete startDate for each.
  *
- * Venue, fee and organiser match theme/main.html — keep the two in step. The venue's
- * street address and postcode are still TODO(address) there, so they are left out
- * here too rather than guessed.
+ * These are now the site's only Events. The home page used to carry a recurring one
+ * as well, but Google does not read eventSchedule for Event rich results, so it could
+ * never validate — see the comment standing in its place in theme/main.html.
+ *
+ * Venue, fee and organiser match the Organization block in theme/main.html — keep the
+ * two in step. The venue's street address is no longer a TODO there, so it is included
+ * here too: Google wants a full postal address on an Event, and these are the only
+ * Events left to carry it.
  */
 function eventsJsonLd_(upcoming) {
   if (!upcoming.length) return '';
@@ -1049,13 +1053,19 @@ function eventsJsonLd_(upcoming) {
       'endDate': day + 'T21:30:00' + offset,
       'eventAttendanceMode': 'https://schema.org/OfflineEventAttendanceMode',
       'eventStatus': 'https://schema.org/EventScheduled',
+      // The club's own banner artwork, not Toastmasters International's masthead —
+      // same reasoning as the logo note in theme/main.html. Google lists image as
+      // recommended for Event rich results.
+      'image': 'https://gototoastmasters.com.au/assets/img/goto-toastmasters-banner.png',
       'location': {
         '@type': 'Place',
         'name': 'Mail Exchange Hotel',
         'address': {
           '@type': 'PostalAddress',
+          'streetAddress': '688 Bourke Street',
           'addressLocality': 'Melbourne',
           'addressRegion': 'VIC',
+          'postalCode': '3000',
           'addressCountry': 'AU'
         }
       },

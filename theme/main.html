@@ -57,53 +57,21 @@
     }
   }
   </script>
-  {% if page and page.is_homepage %}
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Event",
-    "name": "GOTO Toastmasters dinner meeting",
-    "description": "Toastmasters dinner meeting in the Melbourne CBD, usually held on the second Tuesday of the month, with the published events page carrying the dates that actually apply: pre-meeting social from 5:30pm, seated by 6pm, finishing at 9:30pm. Guests are welcome but must pre-book, ideally at least a week in advance, and pay a fee to cover their meal.",
-    "url": "https://gototoastmasters.com.au/events/",
-    "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
-    "eventStatus": "https://schema.org/EventScheduled",
-    "isAccessibleForFree": false,
-    "eventSchedule": {
-      "@type": "Schedule",
-      "byDay": "https://schema.org/Tuesday",
-      "byMonthWeek": 2,
-      "repeatFrequency": "P1M",
-      "startTime": "17:30:00",
-      "endTime": "21:30:00",
-      "scheduleTimezone": "Australia/Melbourne"
-    },
-    "location": {
-      "@type": "Place",
-      "name": "Mail Exchange Hotel",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "688 Bourke Street",
-        "addressLocality": "Melbourne",
-        "addressRegion": "VIC",
-        "postalCode": "3000",
-        "addressCountry": "AU"
-      }
-    },
-    "offers": {
-      "@type": "Offer",
-      "name": "Guest ticket",
-      "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
-      "price": "55",
-      "priceCurrency": "AUD",
-      "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
-    },
-    "organizer": {
-      "@type": "Organization",
-      "@id": "https://gototoastmasters.com.au/#organization",
-      "name": "GOTO Toastmasters",
-      "url": "https://gototoastmasters.com.au/"
-    }
-  }
-  </script>
-  {% endif %}
+  {#
+    There is deliberately no Event here.
+
+    The home page used to carry a single recurring Event describing the schedule with
+    schema.org's eventSchedule. Google does not read eventSchedule for Event rich
+    results — it requires name, startDate and location, and expects a recurring series
+    to be marked up as one Event per occurrence — so that block could never be valid.
+    It reported "Missing field startDate" on the home page in the Rich Results Test
+    while adding nothing Google could use.
+
+    The per-occurrence Events live on the Events page instead, generated with concrete
+    dates by eventsJsonLd_ in script-publish/publish.js. The club's meeting rhythm is
+    still described in prose in the Organization description above.
+
+    If you are tempted to re-add a recurring Event: it will fail the same way. Add the
+    facts to the generated per-meeting Events in publish.js instead.
+  #}
 {% endblock %}
