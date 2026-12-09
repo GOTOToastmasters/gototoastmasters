@@ -34,6 +34,12 @@
 # it watches. This workflow is PR-triggered, so a startup failure at least shows as a red
 # check in front of whoever opened the PR.
 
+# The second job runs the two watchdog harnesses. Those are shell scripts rather than node
+# suites, and until now nothing ran them either — which is the same hole this workflow was
+# written to close, one level up. A monitor whose test nobody runs is a monitor nobody has
+# checked. They use the permitted actions, because unlike the watchdogs themselves they are
+# PR-triggered and a startup failure here is visible.
+
 name: Tests
 
 on:
@@ -68,3 +74,29 @@ jobs:
       - name: Run suites
         working-directory: tests
         run: node run.js
+
+  watchdogs:
+    name: watchdog logic
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Both harnesses read the watchdogs' inline scripts out of the workflow YAML, which
+      # needs pyyaml. Same setup as deploy.yml, which is known to work on this runner.
+      - name: Set up Python 3.x
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pyyaml
+
+      # Each drives the real inline script from its workflow against fixtures. Offline:
+      # `gh` is faked, and nothing touches the network, the repository or any issue.
+      - name: Deploy watchdog
+        run: ./.github/test-deploy-watchdog.sh
+
+      # This one also generates events.md from the real publish.js, so it fails if the
+      # stamp the pipeline writes and the pattern the check greps for ever diverge.
+      - name: Publish staleness check
+        run: ./.github/test-publish-staleness.sh

@@ -23,6 +23,11 @@ const A = require('./assert');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'script-publish', 'publish.js'), 'utf8');
 
+// The version the deployed pipeline stamps into events.md. Read out of the source rather
+// than hardcoded, so this suite tests whatever is actually declared.
+const CODE_VERSION = (SRC.match(/var PUBLISH_CODE_VERSION\s*=\s*'([^']*)'/) || [])[1];
+const STAMP = '<!-- goto-publish-pipeline code-version: ' + CODE_VERSION + ' -->';
+
 function extract(name) {
   const i = SRC.indexOf(`function ${name}(`);
   if (i < 0) throw new Error(`cannot find ${name} in publish.js`);
@@ -107,6 +112,7 @@ function buildPublish(rows) {
     SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }) },
     getMeetingsSsId_: () => 'ss',
     MEETINGS_TAB: 'Meetings',
+    PUBLISH_CODE_VERSION: CODE_VERSION,
     commitToGitHub_: (p, md) => { out.md = md; return 'https://github.com/x/y/commit/abc'; },
   };
   const src = [
@@ -198,6 +204,19 @@ const mixed = buildPublish([
 const mixedLd = mixed.match(/<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/);
 A.eq(JSON.parse(mixedLd[1])['@graph'].length, 1, 'only the one valid meeting is published');
 A.ok(!mixed.includes('March 2027'), 'the impossible date did not reappear as a real one');
+
+// ── the code-version stamp, which is the staleness check's only input ────────
+// publish-staleness.yml reads this line out of the committed events.md and compares it
+// with the constant declared on main. If the format changes here and the workflow's
+// pattern does not, the check goes quietly green for ever — which is why
+// .github/test-publish-staleness.sh drives the real workflow against this real output
+// instead of against a handwritten fixture.
+A.section('events.md stamps the code version that generated it');
+A.ok(CODE_VERSION, 'publish.js declares PUBLISH_CODE_VERSION');
+A.ok(md.includes(STAMP), 'the stamp carries the declared version');
+A.eq(md.trimEnd().split('\n').pop(), STAMP, 'and is the last line, below the JSON-LD');
+A.eq((md.match(/code-version:/g) || []).length, 1, 'stamped once for the page, not once per meeting');
+A.ok(empty.includes(STAMP), 'a page with no upcoming meetings is stamped too — that run deployed as well');
 
 if (process.env.EVENTS_MD_OUT) fs.writeFileSync(process.env.EVENTS_MD_OUT, md);
 

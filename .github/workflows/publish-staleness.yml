@@ -1,0 +1,205 @@
+# Notices when the publish pipeline's Apps Script is behind main.
+#
+# `clasp push` is a manual step. Merging a pull request does not perform it, nothing in
+# this repository can perform it, and the Apps Script project keeps running whatever was
+# last pushed. So the reviewed code and the running code drift apart silently — and every
+# monitor we have stays green while they do, because the pipeline really is running. It
+# polls, it commits, it emails, it reports success. Just from the old source.
+#
+# Found the hard way on 2026-12-09: the deployed script predated 16 October, so four
+# merged commits had never reached the site. Among them the per-meeting Event JSON-LD, so
+# the Events page carried no structured data at all, and the daylight-saving fix, so
+# meetings from January to March were advertised in the wrong time zone. Neither
+# deploy-watchdog.yml nor the pipeline's own heartbeat could see it. The watchdog reads
+# deploy.yml's run history, which was fine. The heartbeat reports that the pipeline is
+# alive, which it was. Nothing compared versions, so nothing noticed.
+#
+# ─── How it knows, without any credentials ───────────────────────────────────────────
+#
+# Apps Script cannot tell you which version of itself is running, and reading a project's
+# source from outside needs the Apps Script API plus a standing OAuth grant — the opposite
+# direction to the PAT this pipeline deliberately gave up (see script-publish/SETUP.md).
+#
+# So the pipeline publishes its version instead. Every run stamps PUBLISH_CODE_VERSION
+# into the foot of docs/events.md as an HTML comment, and this workflow compares that
+# stamp with the constant declared on main. Equal means what is running is what was
+# reviewed. Unequal means someone merged and did not push. Both facts are already public
+# files in this repository, so the check needs nothing but the repo-scoped token it is
+# handed.
+#
+# The constant is a content hash of the pushed files, enforced by
+# tests/publish-version.test.js — so it cannot be forgotten, which is what would otherwise
+# turn this check into a green light that means nothing.
+#
+# ─── Why this uses no actions either ─────────────────────────────────────────────────
+#
+# Same reason as deploy-watchdog.yml: an Actions policy that rejects third-party actions
+# kills a workflow before it starts, with no log and no annotation. A monitor that can die
+# that quietly is worse than none. Every step here is a plain `run:` using the preinstalled
+# `gh` CLI, so there is nothing to resolve — and no checkout, which is why the logic is
+# inline rather than in .github/scripts. .github/test-publish-staleness.sh extracts this
+# inline block and runs the real thing against the real publish.js and the real generated
+# events.md, so neither the format nor the pattern below can drift from the other.
+#
+# ─── What it cannot catch ────────────────────────────────────────────────────────────
+#
+# A deploy of something other than main. The stamp says which source was pushed, not where
+# that source came from, so pushing local edits whose version constant happens to match
+# main reads as healthy. It is a drift detector, not an attestation.
+#
+# Its own absence, as ever: GitHub disables scheduled workflows in a repository idle for
+# 60 days.
+
+name: Publish pipeline staleness
+
+on:
+  schedule:
+    # Daily, and deliberately not near deploy-watchdog.yml's 22:17 — if both raise on the
+    # same morning they should at least be two separate reads of the API.
+    - cron: '41 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read     # read publish.js and events.md on the default branch
+  issues: write      # raise and resolve the alert
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN:     ${{ github.token }}
+      REPO:         ${{ github.repository }}
+      BRANCH:       main
+      SCRIPT_DIR:   script-publish
+      SCRIPT_PATH:  script-publish/publish.js
+      EVENTS_PATH:  docs/events.md
+      # A merge and its deploy are not simultaneous: the pipeline stamps the new version on
+      # its next successful run, and the trigger is daily at 3am Melbourne time. Three days
+      # leaves room for that run, for a weekend, and for a deploy done the following
+      # evening — without leaving a real two-month drift undetected for a week.
+      GRACE_DAYS:   '3'
+      ISSUE_LABEL:  publish-stale
+
+    steps:
+      - name: Compare the deployed pipeline version with main
+        run: |
+          set -uo pipefail
+          problems=()
+          notes=()
+          now=$(date -u +%s)
+          age_days() { echo $(( ( now - $(date -u -d "$1" +%s) ) / 86400 )); }
+
+          # Raw file contents off the default branch. No checkout, no jq, no base64.
+          raw() {
+            gh api "repos/$REPO/contents/$1?ref=$BRANCH" \
+              -H 'Accept: application/vnd.github.raw' 2>/dev/null || true
+          }
+          # When a path on the default branch last changed.
+          last_touched() {
+            gh api "repos/$REPO/commits?sha=$BRANCH&path=$1&per_page=1" \
+              --jq '.[0].commit.committer.date' 2>/dev/null || true
+          }
+
+          # ── 1. What does main say the code is? ─────────────────────────────────────
+          src=$(raw "$SCRIPT_PATH")
+          main_ver=$(sed -nE "s/.*PUBLISH_CODE_VERSION = '([0-9a-f]+)';.*/\1/p" <<<"$src" | head -1)
+
+          if [[ -z "$src" ]]; then
+            problems+=("\`$SCRIPT_PATH\` could not be read from \`$BRANCH\`. It may have been moved or renamed — this check compares against it by path.")
+          elif [[ -z "$main_ver" ]]; then
+            problems+=("\`$SCRIPT_PATH\` on \`$BRANCH\` declares no \`PUBLISH_CODE_VERSION\`. The stamping mechanism has been removed or reshaped, so **this check can no longer tell a stale deploy from a current one** — it is now reporting on nothing. \`tests/publish-version.test.js\` should have caught this in the pull request; if it did not, fix that too.")
+          fi
+
+          # ── 2. What does the deployed code say it is? ──────────────────────────────
+          # The stamp is written by whatever is actually running in Apps Script. That is
+          # the whole trick: it is the one fact about the deployed project observable from
+          # outside it.
+          events=$(raw "$EVENTS_PATH")
+          dep_ver=$(sed -nE 's/.*goto-publish-pipeline code-version: ([0-9a-f]+) .*/\1/p' <<<"$events" | head -1)
+
+          if [[ -z "$events" ]]; then
+            problems+=("\`$EVENTS_PATH\` could not be read from \`$BRANCH\`. The pipeline regenerates it on every run, so its absence is itself a problem.")
+          fi
+
+          echo "main declares: ${main_ver:-<none>}"
+          echo "deployed says: ${dep_ver:-<none>}"
+
+          # ── 3. Has main been ahead long enough to count? ───────────────────────────
+          # Measured from the newest commit touching script-publish/, which is the earliest
+          # moment the current version could have been pushed. Coarse on purpose: it cannot
+          # tell which commit changed the constant without a checkout, and erring towards
+          # "ahead for longer" only makes the alert come sooner.
+          script_touched=$(last_touched "$SCRIPT_DIR")
+          events_touched=$(last_touched "$EVENTS_PATH")
+          if [[ -n "$script_touched" ]]; then
+            ahead_days=$(age_days "$script_touched")
+          else
+            # Fail towards alerting. A monitor that goes quiet when an API call fails is
+            # the failure mode this whole file exists to avoid.
+            ahead_days=$((GRACE_DAYS + 1))
+            notes+=("The last change to \`$SCRIPT_DIR\` could not be dated, so the grace period was treated as expired.")
+          fi
+          echo "$SCRIPT_DIR last changed: ${script_touched:-<unknown>} (${ahead_days}d ago)"
+          echo "$EVENTS_PATH last committed: ${events_touched:-<unknown>}"
+
+          # ── 4. Compare ─────────────────────────────────────────────────────────────
+          if [[ -n "$main_ver" && -n "$events" && "$dep_ver" != "$main_ver" ]]; then
+            if (( ahead_days <= GRACE_DAYS )); then
+              echo "Versions differ, but $SCRIPT_DIR only changed ${ahead_days}d ago (grace ${GRACE_DAYS}d) — not raising yet."
+            elif [[ -z "$dep_ver" ]]; then
+              problems+=("**\`$EVENTS_PATH\` carries no version stamp at all.** The deployed script predates stamping, so it is at least as old as that change — which is the condition this check was written for. Expected only until the first \`clasp push\` after the stamp landed; \`$SCRIPT_DIR\` last changed ${ahead_days} days ago.")
+            else
+              problems+=("**The deployed pipeline is not the code on \`$BRANCH\`.** It stamps \`$dep_ver\`; \`$BRANCH\` declares \`$main_ver\`. \`$SCRIPT_DIR\` last changed ${ahead_days} days ago, so merged changes have been live-absent for up to that long.")
+            fi
+          fi
+
+          # ── 5. Raise, or stand down ────────────────────────────────────────────────
+          # One open issue at a time, closed automatically on recovery, and silent while it
+          # is open. A daily "still stale" comment earns a filter rule, and then the next
+          # real alert is filtered with it.
+          existing=$(gh issue list --repo "$REPO" --state open --label "$ISSUE_LABEL" \
+                       --json number --jq '.[0].number // empty' 2>/dev/null || true)
+
+          if (( ${#problems[@]} == 0 )); then
+            echo "Deployed pipeline matches $BRANCH."
+            if [[ -n "$existing" ]]; then
+              gh issue comment "$existing" --repo "$REPO" \
+                --body "Recovered. \`$EVENTS_PATH\` now stamps \`$dep_ver\`, which matches \`$BRANCH\`. Closing automatically."
+              gh issue close "$existing" --repo "$REPO"
+              echo "Closed #$existing."
+            fi
+            exit 0
+          fi
+
+          printf 'PROBLEMS:\n'; printf '  - %s\n' "${problems[@]}"
+
+          body=$'The publish pipeline running in Apps Script does not match this repository.\n\n'
+          for p in "${problems[@]}"; do body+="- $p"$'\n'; done
+          body+=$'\n**To fix it**, from a checkout of `main`:\n\n'
+          body+=$'```bash\ncd script-publish\nclasp push\n```\n\n'
+          body+=$'There is no way to do this from CI — the Apps Script project is deployed by hand, which\n'
+          body+=$'is the whole reason this check exists.\n\n'
+          body+="The other reading: the pipeline may be deployed correctly but failing before it writes \`$EVENTS_PATH\`, which would leave the stamp frozen at the old version just the same. "
+          body+="It was last committed ${events_touched:-at an unknown time}; if that is recent, the deploy is the likelier story. Check the Apps Script execution log for \`publishAll\` either way."$'\n'
+          if (( ${#notes[@]} > 0 )); then
+            body+=$'\n'; for n in "${notes[@]}"; do body+="_${n}_"$'\n'; done
+          fi
+          body+=$'\n_Raised automatically by `publish-staleness.yml`. It closes itself once the versions agree._'
+
+          if [[ -n "$existing" ]]; then
+            echo "Already tracked in #$existing; not commenting again."
+          else
+            # Create the label if missing: `gh issue create --label` fails outright on an
+            # unknown label, which would mean the alarm cannot fire at all.
+            gh label create "$ISSUE_LABEL" --repo "$REPO" --color D93F0B \
+              --description "Raised automatically when the deployed publish pipeline is behind main" 2>/dev/null || true
+
+            gh issue create --repo "$REPO" \
+              --title "Publish pipeline is not running the code on main" \
+              --label "$ISSUE_LABEL" \
+              --body "$body" \
+              || gh issue create --repo "$REPO" --title "Publish pipeline is not running the code on main" --body "$body"
+          fi
+
+          # Fail the run too, so the workflow list shows red alongside the issue.
+          exit 1

@@ -11,7 +11,8 @@
 const { execFileSync } = require('child_process');
 const path = require('path');
 
-const suites = ['join-form.test.js', 'onboarding-hub.test.js', 'publish-commit.test.js', 'publish-events.test.js'];
+const suites = ['join-form.test.js', 'onboarding-hub.test.js', 'publish-commit.test.js',
+                'publish-events.test.js', 'publish-version.test.js'];
 let failed = 0;
 
 for (const s of suites) {

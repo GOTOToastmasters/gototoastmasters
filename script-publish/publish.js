@@ -63,6 +63,33 @@ var NOTIFY_EMAIL = 'goto.toastmasters.committee@gmail.com';
 var QUIET_HEARTBEAT_DAYS = 30;
 var LAST_NOTIFY_PROP     = 'LAST_NOTIFY_MS';
 
+// ── Code version: the stamp that makes a stale deploy visible ─────────────────
+// Written into the foot of docs/events.md on every publish, as an HTML comment. Nothing
+// on the site reads it. `.github/workflows/publish-staleness.yml` does.
+//
+// The problem it solves: `clasp push` is a manual step, and nothing about merging a pull
+// request makes it happen. The code in this repo and the code actually running in Apps
+// Script can therefore drift apart indefinitely, and every monitor we have stays green
+// while they do — the pipeline runs, commits and reports success, just from the old
+// source. Not hypothetical: on 2026-12-09 the deployed script was found to be two months
+// behind main, so four merged commits (the per-meeting Event JSON-LD among them) had never
+// reached the site at all.
+//
+// Apps Script cannot tell you which version of itself is running, and reading a project's
+// source from outside needs the Apps Script API and a standing OAuth credential — the
+// opposite direction to the PAT this pipeline deliberately gave up. So the pipeline
+// publishes its version instead: whatever is deployed stamps the value it was pushed with,
+// and a check outside Apps Script compares that stamp against this constant on main. Equal
+// means what is running is what was reviewed. Unequal means someone merged and did not
+// push.
+//
+// The value is a content hash of the files clasp pushes, not a number anyone picks, and
+// tests/publish-version.test.js fails until it matches. That is deliberate. A version
+// someone has to remember to bump is a version that silently stops being bumped, and not
+// relying on remembering is the entire point. When the test fails it prints the value to
+// paste in here.
+var PUBLISH_CODE_VERSION = '027ca8565f47';
+
 // ── Entry points ──────────────────────────────────────────────────────────────
 
 /**
@@ -1010,6 +1037,13 @@ function publishEvents_() {
     lines.push(jsonLd);
     lines.push('');
   }
+
+  // The code-version stamp — see PUBLISH_CODE_VERSION. Unconditional: a page with no
+  // upcoming meetings still has to say which code generated it. It is part of the content
+  // commitToGitHub_ compares, so a deploy whose only visible effect is a new version still
+  // produces a commit, and that commit is the evidence the push landed.
+  lines.push('<!-- goto-publish-pipeline code-version: ' + PUBLISH_CODE_VERSION + ' -->');
+  lines.push('');
 
   var md     = lines.join('\n');
   var result = commitToGitHub_('docs/events.md', md, 'auto: refresh Events page from meeting schedule');
