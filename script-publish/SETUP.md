@@ -183,8 +183,48 @@ A quiet one sends twelve a year — few enough to stay readable, which is the wh
 error is filtered with it.
 
 **This does not make anyone responsible for noticing an email that failed to arrive.**
-Detecting absence is a job for the scheduled staleness check that watches from outside
-Apps Script; the heartbeat only makes the pipeline's liveness observable in the first place.
+Detecting absence is a job for a check that watches from outside Apps Script; the heartbeat
+only makes the pipeline's liveness observable in the first place.
+
+---
+
+## Redeploying — and the check that notices when you don't
+
+`clasp push` is the only way code in the repository reaches the running pipeline, and
+nothing automates it. **Merging a pull request does not deploy anything.** The Apps Script
+project keeps running whatever was last pushed, reporting success the whole time.
+
+That went unnoticed for two months once. On 2026-12-09 the deployed script was found to
+predate 16 October, so four merged commits had never been live — including the per-meeting
+Event JSON-LD, which meant the Events page carried no structured data at all, and the
+daylight-saving fix, which meant January to March were advertised in the wrong time zone.
+
+So the pipeline now stamps its own version into the foot of `docs/events.md`:
+
+```html
+<!-- goto-publish-pipeline code-version: 027ca8565f47 -->
+```
+
+`PUBLISH_CODE_VERSION` in `publish.js` is a content hash of the files clasp pushes,
+enforced by `tests/publish-version.test.js` — which fails on any change to this directory
+and prints the value to paste in. `.github/workflows/publish-staleness.yml` compares the
+stamp against the constant on `main` daily and raises an issue when they differ, after a
+three-day grace period.
+
+**After anything in this directory merges:**
+
+```bash
+cd script-publish
+clasp push
+```
+
+The stamp refreshes on the pipeline's next run (3am daily, or run `publishAll()` from the
+editor to see it immediately), and the check stands its issue down by itself. Nothing else
+is needed — no new deployment, no trigger changes.
+
+> Edit `docs/events.md` by hand and the check is fooled, because the stamp is only
+> trustworthy as the deployed script's own output. Don't. The pipeline overwrites it on the
+> next run anyway.
 
 ## Notes
 
