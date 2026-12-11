@@ -9,3 +9,11 @@
 
 # Declared in tests/package.json and installed locally.
 tests/node_modules
+
+# clasp's project config, which carries the Apps Script scriptId.
+#
+# `clasp create` and `clasp clone` write this file automatically, and SETUP.md tells you
+# to run them — so in a public repository it is one `git add -A` away from being
+# committed. Script IDs are deliberately kept out of this repo (that is why CONTEXT.md
+# lives outside it), so the file is ignored rather than left to discipline.
+.clasp.json

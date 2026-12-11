@@ -14,6 +14,15 @@ clasp create --type standalone --title "GOTO Publish Pipeline"
 clasp push
 ```
 
+`.clasp.json` is gitignored. It carries the scriptId, this repository is public, and
+script IDs are deliberately kept out of it — which is why `CONTEXT.md` lives outside the
+repo too. Keep the ID there with the other project identifiers, so a fresh checkout can
+recreate the file with `clasp clone`.
+
+**The publish pipeline and the member-system hub are two separate Apps Script projects**,
+so they have two different script IDs and two different `.clasp.json` files. A push run in
+the wrong checkout succeeds and updates the wrong project.
+
 ---
 
 ## 2. Authentication — the committee GitHub App
@@ -221,6 +230,25 @@ clasp push
 The stamp refreshes on the pipeline's next run (3am daily, or run `publishAll()` from the
 editor to see it immediately), and the check stands its issue down by itself. Nothing else
 is needed — no new deployment, no trigger changes.
+
+**Time-driven triggers run the latest saved code, not a numbered version.** So the version
+shown under *Deployments* is irrelevant here, and creating a new deployment does not
+redeploy the pipeline. `clasp push` — or an edit in the editor — is the only thing that
+changes what the trigger runs.
+
+### Checking the push actually landed
+
+Run `publishAll()` from the editor straight afterwards and read the last log line. A push
+that landed changes the stamp, which changes `docs/events.md`, which means a commit:
+
+```
+=== publishAll complete. 1 published, 0 error(s) ===
+```
+
+`0 published` means `commitToGitHub_` found the generated page byte-identical to the one on
+`main` — so the code that just ran is the code that generated the current page, and the
+push did not reach this project. The usual cause is the wrong checkout: the hub is a
+separate project with its own script ID, and a push there succeeds just as cleanly.
 
 > Edit `docs/events.md` by hand and the check is fooled, because the stamp is only
 > trustworthy as the deployed script's own output. Don't. The pipeline overwrites it on the
