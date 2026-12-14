@@ -107,6 +107,7 @@ function buildPublish(rows) {
   };
   const ctx = {
     Date: FixedDate,
+    MEETING_TYPE_WORDING: WORDING,
     console: { log() {} },
     Utilities: { formatDate },
     SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }) },
@@ -118,6 +119,7 @@ function buildPublish(rows) {
   const src = [
     extract('melbourneOffset_'),
     extract('melbourneZoneLabel_'),
+    extract('meetingWording_'),
     extract('eventsJsonLd_'),
     extract('parseMeetingDate_'),
     extract('publishEvents_'),
@@ -126,6 +128,10 @@ function buildPublish(rows) {
   const publishEvents_ = new Function(...Object.keys(ctx), src)(...Object.values(ctx));
   return () => { publishEvents_(); return out.md; };
 }
+
+// The real table out of publish.js, so these expectations cannot drift from the wording
+// that actually ships.
+const WORDING = new Function('return ' + (SRC.match(/var MEETING_TYPE_WORDING = (\{[\s\S]*?\n\};)/) || [])[1])();
 
 const EB = 'https://www.eventbrite.com.au/e/example-tickets-1';
 const md = buildPublish([
@@ -150,7 +156,23 @@ A.eq(ld['@context'], 'https://schema.org', '@context set once');
 A.eq(evs.length, 3, 'three upcoming meetings, the past one dropped');
 A.eq(evs.map((e) => e.startDate), ['2026-10-27T17:30:00+11:00', '2026-11-10T17:30:00+11:00', '2027-06-09T17:30:00+10:00'], 'startDate is 5:30 PM with that date\'s offset');
 A.eq(evs.map((e) => e.endDate), ['2026-10-27T21:30:00+11:00', '2026-11-10T21:30:00+11:00', '2027-06-09T21:30:00+10:00'], 'endDate is 9:30 PM with that date\'s offset');
-A.eq(evs.map((e) => e.name), ['Contest', 'Regular', 'Special </script><b>'], 'name is the type label, round-tripped intact');
+A.eq(evs.map((e) => e.name), [
+  'Contest',                             // unrecognised code: used verbatim, not hidden
+  'Monthly GOTO Toastmasters Meeting',   // not "Regular"
+  'Special </script><b>',                // hostile value is not "Special", so it falls through intact
+], 'the Type code becomes a title a search result can show');
+A.eq(WORDING.regular.name, 'Monthly GOTO Toastmasters Meeting', 'Regular is spelled out');
+A.eq(WORDING.special.name, 'Special Event', 'Special is spelled out');
+A.ok(md.includes('## [Monthly GOTO Toastmasters Meeting](' + EB + ')'),
+     'the page heading uses the same wording as the JSON-LD');
+A.ok(!/^## Regular$/m.test(md), 'and no heading is left saying just "Regular"');
+
+A.section('the fields Google asks for are present');
+A.eq(evs[1].description, WORDING.regular.description, 'a Regular meeting describes the monthly dinner');
+A.ok(/online or at a different venue/.test(WORDING.special.description), 'a Special event says the venue varies');
+A.ok(evs.every((e) => e.description && e.description.length > 30), 'every event carries a description');
+A.eq(evs[0].performer, { '@id': 'https://gototoastmasters.com.au/#organization' }, 'performer is the club');
+A.ok(evs.every((e) => e.offers.availability === 'https://schema.org/InStock'), 'every offer states availability');
 A.eq(evs[0].eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode', 'offline attendance');
 A.eq(evs[0].eventStatus, 'https://schema.org/EventScheduled', 'scheduled');
 A.eq(evs[0].location.name, 'Mail Exchange Hotel', 'venue matches the home page');

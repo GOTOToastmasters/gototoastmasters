@@ -88,7 +88,7 @@ var LAST_NOTIFY_PROP     = 'LAST_NOTIFY_MS';
 // someone has to remember to bump is a version that silently stops being bumped, and not
 // relying on remembering is the entire point. When the test fails it prints the value to
 // paste in here.
-var PUBLISH_CODE_VERSION = '027ca8565f47';
+var PUBLISH_CODE_VERSION = '39d0045d11f5';
 
 // ── Entry points ──────────────────────────────────────────────────────────────
 
@@ -103,6 +103,37 @@ var PUBLISH_CODE_VERSION = '027ca8565f47';
 //   Project Settings → Script Properties → MEETINGS_SS_ID = <sheet id>
 // The account the daily trigger runs as must have read access to that sheet.
 var MEETINGS_TAB = 'Meetings';
+
+// The Meetings tab's Type column is a short code the rest of the system keys off, so it
+// stays as it is. These are the words that code means, for the Events page heading and the
+// Event JSON-LD name — "Regular" is no use as a search result's title.
+//
+// A type that is not listed here is used verbatim, so a new code shows up on the page
+// rather than disappearing behind a generic label.
+var MEETING_TYPE_WORDING = {
+  'regular': {
+    name: 'Monthly GOTO Toastmasters Meeting',
+    description: 'Our monthly dinner meeting in the Melbourne CBD: dinner together and a ' +
+                 'full Toastmasters programme of prepared speeches, table topics and ' +
+                 'evaluations. Guests are welcome.'
+  },
+  'special': {
+    name: 'Special Event',
+    description: 'A special event outside the monthly dinner meeting. These are often held ' +
+                 'online or at a different venue — check the booking link for the location.'
+  }
+};
+
+/** The wording for a Type cell, or a sensible stand-in when the code is unrecognised. */
+function meetingWording_(type) {
+  var raw = (type || '').trim();
+  var hit = MEETING_TYPE_WORDING[raw.toLowerCase()];
+  if (hit) return hit;
+  return {
+    name: raw || 'GOTO Toastmasters Meeting',
+    description: 'A GOTO Toastmasters event in the Melbourne CBD. Guests are welcome.'
+  };
+}
 
 function getMeetingsSsId_() {
   var id = PropertiesService.getScriptProperties().getProperty('MEETINGS_SS_ID');
@@ -1013,7 +1044,7 @@ function publishEvents_() {
   } else {
     upcoming.forEach(function(ev) {
       var dateFmt = Utilities.formatDate(ev.date, 'Australia/Melbourne', 'EEEE d MMMM yyyy');
-      var label   = ev.type || 'GOTO Toastmasters Meeting';
+      var label   = meetingWording_(ev.type).name;
 
       lines.push(ev.url ? '## [' + label + '](' + ev.url + ')' : '## ' + label);
       lines.push('');
@@ -1070,19 +1101,25 @@ function publishEvents_() {
  * never validate — see the comment standing in its place in theme/main.html.
  *
  * Venue, fee and organiser match the Organization block in theme/main.html — keep the
- * two in step. The venue's street address is no longer a TODO there, so it is included
- * here too: Google wants a full postal address on an Event, and these are the only
- * Events left to carry it.
+ * two in step. Both now carry the full street address, which Google wants on an Event and
+ * these are the only Events left to carry it.
+ *
+ * The name and description come from MEETING_TYPE_WORDING rather than the Type cell: the
+ * Type column is a code other code keys off, and "Regular" is no use as the title of a
+ * search result.
  */
 function eventsJsonLd_(upcoming) {
   if (!upcoming.length) return '';
 
   var events = upcoming.map(function(ev) {
-    var day    = Utilities.formatDate(ev.date, 'Australia/Melbourne', 'yyyy-MM-dd');
-    var offset = melbourneOffset_(ev.date);
+    var day     = Utilities.formatDate(ev.date, 'Australia/Melbourne', 'yyyy-MM-dd');
+    var offset  = melbourneOffset_(ev.date);
+    var wording = meetingWording_(ev.type);
     return {
       '@type': 'Event',
-      'name': ev.type || 'GOTO Toastmasters Meeting',
+      // Not the raw Type cell: "Regular" would be the headline on every search result.
+      'name': wording.name,
+      'description': wording.description,
       'startDate': day + 'T17:30:00' + offset,
       'endDate': day + 'T21:30:00' + offset,
       'eventAttendanceMode': 'https://schema.org/OfflineEventAttendanceMode',
@@ -1109,9 +1146,15 @@ function eventsJsonLd_(upcoming) {
         'description': 'Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.',
         'price': '55',
         'priceCurrency': 'AUD',
+        // Meetings are listed here only while upcoming, and the club does not sell out a
+        // dinner booking, so an upcoming meeting is always bookable.
+        'availability': 'https://schema.org/InStock',
         'url': ev.url || 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511'
       },
-      'organizer': { '@id': 'https://gototoastmasters.com.au/#organization' }
+      'organizer': { '@id': 'https://gototoastmasters.com.au/#organization' },
+      // The club runs the programme; the speakers are its members on the night and are
+      // not known in advance. Google lists performer as recommended for Event.
+      'performer': { '@id': 'https://gototoastmasters.com.au/#organization' }
     };
   });
 
