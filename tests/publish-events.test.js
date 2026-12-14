@@ -58,7 +58,8 @@ function buildApi(fmt) {
     extract('melbourneOffset_'),
     extract('melbourneZoneLabel_'),
     extract('parseMeetingDate_'),
-    'return { melbourneOffset_: melbourneOffset_, melbourneZoneLabel_: melbourneZoneLabel_, parseMeetingDate_: parseMeetingDate_ };',
+    extract('ebPlace_'),
+    'return { melbourneOffset_: melbourneOffset_, melbourneZoneLabel_: melbourneZoneLabel_, parseMeetingDate_: parseMeetingDate_, ebPlace_: ebPlace_ };',
   ].join('\n');
   return new Function('Utilities', src)({ formatDate: fmt });
 }
@@ -96,7 +97,28 @@ class FixedDate extends Date {
   constructor(...a) { if (a.length) super(...a); else super('2026-10-16T09:00:00+11:00'); }
 }
 
-function buildPublish(rows) {
+const EB = 'https://www.eventbrite.com.au/e/example-tickets-1';
+
+// Stands in for the Eventbrite API, keyed as eventbriteByDate_ keys it. Shapes follow the
+// Address basic type in Eventbrite's API Blueprint (address_1/city/region/postal_code).
+const EB_FEED = {
+  '2026-11-10': {
+    url: EB, name: 'November dinner',
+    published: '2026-09-01T04:00:00Z',
+    venue: { name: 'Mail Exchange Hotel', address: {
+      address_1: '688 Bourke Street', city: 'Melbourne', region: 'VIC',
+      postal_code: '3000', country: 'AU' } },
+    online: false,
+  },
+  '2027-06-09': {
+    url: EB, name: 'Winter special (online)',
+    published: '2027-04-02T06:30:00Z',
+    venue: null, online: true,
+  },
+  // 2026-10-27 is deliberately absent: a meeting Eventbrite has not listed yet.
+};
+
+function buildPublish(rows, feed) {
   const out = { md: null };
   const headers = ['Date', 'Type', 'Eventbrite URL', 'Manual Eventbrite URL', 'Easy-Speak Thread ID'];
   const grid = [headers].concat(rows);
@@ -112,6 +134,9 @@ function buildPublish(rows) {
     Utilities: { formatDate },
     SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }) },
     getMeetingsSsId_: () => 'ss',
+    eventbriteByDate_: () => (feed === undefined ? EB_FEED : feed),
+    EVENTBRITE_ORG_URL: 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511',
+    FALLBACK_VENUE: FALLBACK,
     MEETINGS_TAB: 'Meetings',
     PUBLISH_CODE_VERSION: CODE_VERSION,
     commitToGitHub_: (p, md) => { out.md = md; return 'https://github.com/x/y/commit/abc'; },
@@ -120,6 +145,7 @@ function buildPublish(rows) {
     extract('melbourneOffset_'),
     extract('melbourneZoneLabel_'),
     extract('meetingWording_'),
+    extract('ebPlace_'),
     extract('eventsJsonLd_'),
     extract('parseMeetingDate_'),
     extract('publishEvents_'),
@@ -133,7 +159,8 @@ function buildPublish(rows) {
 // that actually ships.
 const WORDING = new Function('return ' + (SRC.match(/var MEETING_TYPE_WORDING = (\{[\s\S]*?\n\};)/) || [])[1])();
 
-const EB = 'https://www.eventbrite.com.au/e/example-tickets-1';
+// Read out of publish.js, so the fallback the test asserts is the one that ships.
+const FALLBACK = new Function('return ' + (SRC.match(/var FALLBACK_VENUE = (\{[\s\S]*?\n\};)/) || [])[1])();
 const md = buildPublish([
   ['1/9/2026',   'Regular', '', '', ''],           // past: dropped
   ['27/10/2026', 'Contest', '', '', '636317'],
@@ -173,24 +200,62 @@ A.ok(/online or at a different venue/.test(WORDING.special.description), 'a Spec
 A.ok(evs.every((e) => e.description && e.description.length > 30), 'every event carries a description');
 A.eq(evs[0].performer, { '@id': 'https://gototoastmasters.com.au/#organization' }, 'performer is the club');
 A.ok(evs.every((e) => e.offers.availability === 'https://schema.org/InStock'), 'every offer states availability');
-A.eq(evs[0].eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode', 'offline attendance');
 A.eq(evs[0].eventStatus, 'https://schema.org/EventScheduled', 'scheduled');
-A.eq(evs[0].location.name, 'Mail Exchange Hotel', 'venue matches the home page');
-// These are the site's only Events now that the home page's recurring one is gone,
-// so they have to carry the full venue address rather than leaning on it.
-A.eq(evs[0].location.address, {
+A.section('the venue comes from Eventbrite, and falls back when it has to');
+// 27 Oct is not in the feed — not listed yet — so it gets the usual dinner venue.
+A.eq(evs[0].location, FALLBACK, 'no listing: the usual venue, with a full postal address');
+A.eq(evs[0].eventAttendanceMode, 'https://schema.org/OfflineEventAttendanceMode', 'and offline');
+// 10 Nov is listed, at the same place, but the address is Eventbrite's not ours.
+A.eq(evs[1].location.name, 'Mail Exchange Hotel', 'a listed meeting uses Eventbrite\'s venue');
+A.eq(evs[1].location.address, {
   '@type': 'PostalAddress',
   streetAddress: '688 Bourke Street',
   addressLocality: 'Melbourne',
   addressRegion: 'VIC',
   postalCode: '3000',
   addressCountry: 'AU',
-}, 'full postal address, not just the suburb');
+}, 'Eventbrite\'s address_1/city/region/postal_code become a PostalAddress');
+
+A.section('an online event is not held at the dinner venue');
+A.eq(evs[2].location, { '@type': 'VirtualLocation', url: EB },
+     'online: a VirtualLocation pointing at the booking page, not Mail Exchange Hotel');
+A.eq(evs[2].eventAttendanceMode, 'https://schema.org/OnlineEventAttendanceMode', 'and online');
+
+A.section('validFrom is Eventbrite\'s publish date, or absent');
+A.eq(evs[1].offers.validFrom, '2026-09-01T04:00:00Z', 'the listed meeting carries when it went on sale');
+A.eq(evs[2].offers.validFrom, '2027-04-02T06:30:00Z', 'so does the online one');
+A.ok(!('validFrom' in evs[0].offers), 'an unlisted meeting omits it rather than inventing one');
 A.ok(/goto-toastmasters-banner\.png$/.test(evs[0].image), 'image is the club\'s own banner');
 A.eq(evs[0].offers.price + ' ' + evs[0].offers.priceCurrency, '55 AUD', 'standard guest fee');
 A.eq(evs[1].offers.url, EB, 'offer url is the row\'s Eventbrite link');
 A.eq(evs[0].offers.url, 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511', 'no link: falls back to the organiser page');
 A.eq(evs[0].organizer, { '@id': 'https://gototoastmasters.com.au/#organization' }, 'organizer references the site Organization');
+
+A.section('a venue Eventbrite cannot describe does not become a half-built address');
+A.eq(api.ebPlace_(null), null, 'no venue at all');
+A.eq(api.ebPlace_({ name: 'Somewhere' }), null, 'a venue with no address block');
+A.eq(api.ebPlace_({ name: 'X', address: { city: 'Melbourne' } }), null, 'a city but no street');
+A.eq(api.ebPlace_({ name: 'X', address: { address_1: '1 Spring St' } }), null, 'a street but no city');
+A.eq(api.ebPlace_({ name: 'Rooftop', address: { address_1: '1 Spring St', address_2: 'Level 3', city: 'Melbourne' } }), {
+  '@type': 'Place',
+  name: 'Rooftop',
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: '1 Spring St, Level 3',
+    addressLocality: 'Melbourne',
+    addressRegion: 'VIC',
+    postalCode: '',
+    addressCountry: 'AU',
+  },
+}, 'address_2 joins the street line; region and country default to the club\'s own');
+
+A.section('Eventbrite unreachable: the page still publishes, unchanged');
+const noFeed = buildPublish([['10/11/2026', 'Regular', '', '', '']], null)();
+const noFeedLd = JSON.parse(noFeed.match(/<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/)[1]);
+A.eq(noFeedLd['@graph'][0].location, FALLBACK, 'no feed: every meeting uses the usual venue');
+A.ok(!('validFrom' in noFeedLd['@graph'][0].offers), 'and no validFrom is invented');
+A.eq(noFeedLd['@graph'][0].offers.url, 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511',
+     'the organiser page is the last resort for a booking link');
 
 A.section('no upcoming meetings, no block');
 const empty = buildPublish([['1/9/2026', 'Regular', '', '', '']])();

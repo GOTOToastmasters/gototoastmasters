@@ -88,7 +88,7 @@ var LAST_NOTIFY_PROP     = 'LAST_NOTIFY_MS';
 // someone has to remember to bump is a version that silently stops being bumped, and not
 // relying on remembering is the entire point. When the test fails it prints the value to
 // paste in here.
-var PUBLISH_CODE_VERSION = '39d0045d11f5';
+var PUBLISH_CODE_VERSION = '53acb6de72e2';
 
 // ── Entry points ──────────────────────────────────────────────────────────────
 
@@ -903,31 +903,48 @@ function notifyCommittee_(numChanged, errors) {
  *
  * Requires Script Properties: EVENTBRITE_TOKEN, EVENTBRITE_ORG_ID.
  */
-function syncEventbriteUrls_() {
+// One fetch per execution, shared by syncEventbriteUrls_ and publishEvents_. Apps Script
+// keeps a script-level var for the life of a run, so the second caller is free.
+var EVENTBRITE_BY_DATE_ = null;
+
+/**
+ * Eventbrite's live events for the org, keyed YYYY-MM-DD (Melbourne local, as Eventbrite
+ * reports it). Returns null when the listing could not be read at all — no token, or an
+ * API error — so callers can tell "nothing scheduled" from "did not ask".
+ *
+ * Each value: { url, name, published, venue, online }. Everything but url is best-effort:
+ * the fields below are read from Eventbrite's event object, and anything missing is simply
+ * absent from the value rather than guessed at. ebFieldReport_ logs what came back, so a
+ * field that is never there shows up in the run log instead of silently doing nothing.
+ */
+function eventbriteByDate_() {
+  if (EVENTBRITE_BY_DATE_ !== null) return EVENTBRITE_BY_DATE_;
+
   var props = PropertiesService.getScriptProperties().getProperties();
   var token = props['EVENTBRITE_TOKEN'];
   var orgId = props['EVENTBRITE_ORG_ID'] || '111570638511';
 
   if (!token) {
-    console.log('[syncEventbrite] EVENTBRITE_TOKEN not set — skipping.');
-    return;
+    console.log('[eventbrite] EVENTBRITE_TOKEN not set — skipping.');
+    return null;
   }
 
-  // Fetch live upcoming events
   var allEvents = [];
   var page      = 1;
   var hasMore   = true;
   while (hasMore) {
+    // expand=venue brings the venue object inline; without it the response carries only a
+    // venue_id and the address would need a second call per event.
     var pageUrl = 'https://www.eventbriteapi.com/v3/organizers/' + orgId +
-                  '/events/?status=live&order_by=start_asc&page=' + page;
+                  '/events/?status=live&order_by=start_asc&expand=venue&page=' + page;
     var resp = UrlFetchApp.fetch(pageUrl, {
       headers: { 'Authorization': 'Bearer ' + token },
       muteHttpExceptions: true,
     });
     if (resp.getResponseCode() !== 200) {
-      console.log('[syncEventbrite] API error ' + resp.getResponseCode() + ': ' +
+      console.log('[eventbrite] API error ' + resp.getResponseCode() + ': ' +
                  resp.getContentText().substring(0, 200));
-      return;
+      return null;
     }
     var body = JSON.parse(resp.getContentText());
     (body.events || []).forEach(function(ev) { allEvents.push(ev); });
@@ -935,14 +952,71 @@ function syncEventbriteUrls_() {
     hasMore = !!(pg && pg.has_more_items);
     page++;
   }
-  console.log('[syncEventbrite] Fetched ' + allEvents.length + ' live event(s).');
+  console.log('[eventbrite] Fetched ' + allEvents.length + ' live event(s).');
 
-  // Build YYYY-MM-DD → { url, name } map
-  var eventByDate = {};
+  var byDate = {};
   allEvents.forEach(function(ev) {
     var dateKey = ev.start.local.substring(0, 10);
-    eventByDate[dateKey] = { url: ev.url, name: (ev.name || {}).text || '' };
+    byDate[dateKey] = {
+      url:       ev.url,
+      name:      (ev.name || {}).text || '',
+      published: ev.published || '',
+      venue:     ev.venue || null,
+      online:    ev.online_event === true
+    };
   });
+
+  ebFieldReport_(byDate);
+  EVENTBRITE_BY_DATE_ = byDate;
+  return byDate;
+}
+
+/**
+ * Says which of the best-effort fields actually arrived. These names come from Eventbrite's
+ * API docs, which are only partly machine-readable, so the first real run is what confirms
+ * them — this line is how that gets noticed rather than quietly producing nothing.
+ */
+function ebFieldReport_(byDate) {
+  var keys = Object.keys(byDate);
+  if (!keys.length) return;
+  var withPublished = 0, withVenue = 0, online = 0;
+  keys.forEach(function(k) {
+    if (byDate[k].published) withPublished++;
+    if (byDate[k].venue && byDate[k].venue.address) withVenue++;
+    if (byDate[k].online) online++;
+  });
+  console.log('[eventbrite] of ' + keys.length + ' event(s): ' + withPublished +
+              ' with a published date, ' + withVenue + ' with a venue address, ' +
+              online + ' marked online.');
+  if (!withPublished) {
+    console.log('[eventbrite] no event carried "published" — offers.validFrom will be ' +
+                'omitted. Check the field name against a live API response.');
+  }
+}
+
+/** schema.org Place for an Eventbrite venue, or null if it has no usable address. */
+function ebPlace_(venue) {
+  if (!venue) return null;
+  var a = venue.address || {};
+  var street = [a.address_1, a.address_2].filter(function(x) { return !!x; }).join(', ');
+  if (!street || !a.city) return null;
+  return {
+    '@type': 'Place',
+    'name': venue.name || street,
+    'address': {
+      '@type': 'PostalAddress',
+      'streetAddress': street,
+      'addressLocality': a.city,
+      'addressRegion': a.region || 'VIC',
+      'postalCode': a.postal_code || '',
+      'addressCountry': a.country || 'AU'
+    }
+  };
+}
+
+function syncEventbriteUrls_() {
+  var eventByDate = eventbriteByDate_();
+  if (eventByDate === null) return;
 
   var ss    = SpreadsheetApp.openById(getMeetingsSsId_());
   var sheet = ss.getSheetByName(MEETINGS_TAB);
@@ -1015,6 +1089,10 @@ function publishEvents_() {
 
   var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
 
+  // Same fetch syncEventbriteUrls_ just used, so this costs nothing extra. It supplies the
+  // listing date and the real venue; a meeting with no Eventbrite listing simply has none.
+  var ebByDate = eventbriteByDate_() || {};
+
   var upcoming = [];
   data.forEach(function(row) {
     var rawDate = row[0];
@@ -1024,7 +1102,9 @@ function publishEvents_() {
     var url  = (manualUrlCol >= 0 && row[manualUrlCol]) ? row[manualUrlCol]
              : (autoUrlCol   >= 0 ? row[autoUrlCol]   : '');
     var esId = (esIdCol >= 0 && row[esIdCol]) ? String(row[esIdCol]).trim() : '';
-    upcoming.push({ date: d, type: (row[TYPE_COL] || '').trim(), url: url || '', esId: esId });
+    var key  = Utilities.formatDate(d, 'Australia/Melbourne', 'yyyy-MM-dd');
+    upcoming.push({ date: d, type: (row[TYPE_COL] || '').trim(), url: url || '', esId: esId,
+                    eb: ebByDate[key] || null });
   });
 
   upcoming.sort(function(a, b) { return a.date - b.date; });
@@ -1100,14 +1180,33 @@ function publishEvents_() {
  * as well, but Google does not read eventSchedule for Event rich results, so it could
  * never validate — see the comment standing in its place in theme/main.html.
  *
- * Venue, fee and organiser match the Organization block in theme/main.html — keep the
- * two in step. Both now carry the full street address, which Google wants on an Event and
- * these are the only Events left to carry it.
+ * The venue comes from Eventbrite when the meeting is listed there, so an event held
+ * online or at a different address says so instead of inheriting the dinner venue.
+ * FALLBACK_VENUE covers a meeting with no listing yet, and matches the Organization block
+ * in theme/main.html — keep those two in step.
  *
  * The name and description come from MEETING_TYPE_WORDING rather than the Type cell: the
  * Type column is a code other code keys off, and "Regular" is no use as the title of a
  * search result.
  */
+var EVENTBRITE_ORG_URL = 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511';
+
+// Where the monthly dinner is held. Used when Eventbrite has no venue for a meeting —
+// usually because it is not listed yet. A listed meeting uses Eventbrite's own venue, so
+// one held elsewhere says so rather than inheriting this.
+var FALLBACK_VENUE = {
+  '@type': 'Place',
+  'name': 'Mail Exchange Hotel',
+  'address': {
+    '@type': 'PostalAddress',
+    'streetAddress': '688 Bourke Street',
+    'addressLocality': 'Melbourne',
+    'addressRegion': 'VIC',
+    'postalCode': '3000',
+    'addressCountry': 'AU'
+  }
+};
+
 function eventsJsonLd_(upcoming) {
   if (!upcoming.length) return '';
 
@@ -1115,6 +1214,24 @@ function eventsJsonLd_(upcoming) {
     var day     = Utilities.formatDate(ev.date, 'Australia/Melbourne', 'yyyy-MM-dd');
     var offset  = melbourneOffset_(ev.date);
     var wording = meetingWording_(ev.type);
+    var eb      = ev.eb || {};
+    // The sheet's URL normally wins, but Eventbrite's own is better than the generic
+    // organiser page when the row has not been synced yet.
+    var book    = ev.url || eb.url || EVENTBRITE_ORG_URL;
+
+    // Where it actually is, in order of what we can trust: Eventbrite says online, then
+    // Eventbrite's own venue, then the usual dinner venue. The fallback is right for a
+    // meeting with no listing yet; it is a guess for anything held elsewhere, which is
+    // why a real venue wins.
+    var place, mode;
+    if (eb.online) {
+      place = { '@type': 'VirtualLocation', 'url': book };
+      mode  = 'https://schema.org/OnlineEventAttendanceMode';
+    } else {
+      place = ebPlace_(eb.venue) || FALLBACK_VENUE;
+      mode  = 'https://schema.org/OfflineEventAttendanceMode';
+    }
+
     return {
       '@type': 'Event',
       // Not the raw Type cell: "Regular" would be the headline on every search result.
@@ -1122,24 +1239,13 @@ function eventsJsonLd_(upcoming) {
       'description': wording.description,
       'startDate': day + 'T17:30:00' + offset,
       'endDate': day + 'T21:30:00' + offset,
-      'eventAttendanceMode': 'https://schema.org/OfflineEventAttendanceMode',
+      'eventAttendanceMode': mode,
       'eventStatus': 'https://schema.org/EventScheduled',
       // The club's own banner artwork, not Toastmasters International's masthead —
       // same reasoning as the logo note in theme/main.html. Google lists image as
       // recommended for Event rich results.
       'image': 'https://gototoastmasters.com.au/assets/img/goto-toastmasters-banner.png',
-      'location': {
-        '@type': 'Place',
-        'name': 'Mail Exchange Hotel',
-        'address': {
-          '@type': 'PostalAddress',
-          'streetAddress': '688 Bourke Street',
-          'addressLocality': 'Melbourne',
-          'addressRegion': 'VIC',
-          'postalCode': '3000',
-          'addressCountry': 'AU'
-        }
-      },
+      'location': place,
       'offers': {
         '@type': 'Offer',
         'name': 'Guest ticket',
@@ -1149,7 +1255,10 @@ function eventsJsonLd_(upcoming) {
         // Meetings are listed here only while upcoming, and the club does not sell out a
         // dinner booking, so an upcoming meeting is always bookable.
         'availability': 'https://schema.org/InStock',
-        'url': ev.url || 'https://www.eventbrite.com.au/o/goto-toastmasters-111570638511'
+        // When Eventbrite listed it: the moment the ticket went on sale. Omitted rather
+        // than invented when there is no listing to ask.
+        'validFrom': eb.published || undefined,
+        'url': book
       },
       'organizer': { '@id': 'https://gototoastmasters.com.au/#organization' },
       // The club runs the programme; the speakers are its members on the night and are
