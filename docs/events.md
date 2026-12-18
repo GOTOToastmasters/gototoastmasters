@@ -4,7 +4,7 @@ _This page updates automatically from the meeting schedule._
 
 [→ Agenda for our next meeting on Easy-Speak](https://easy-speak.org/view_meeting.php?c=13017&show=next)
 
-## Special
+## Special Event
 
 **Sunday 24 January 2027** &nbsp;·&nbsp; 5:30 PM AEDT &nbsp;·&nbsp; Melbourne CBD
 
@@ -12,7 +12,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Regular
+## Monthly GOTO Toastmasters Meeting
 
 **Tuesday 9 February 2027** &nbsp;·&nbsp; 5:30 PM AEDT &nbsp;·&nbsp; Melbourne CBD
 
@@ -20,7 +20,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Special
+## Special Event
 
 **Tuesday 23 February 2027** &nbsp;·&nbsp; 5:30 PM AEDT &nbsp;·&nbsp; Melbourne CBD
 
@@ -28,7 +28,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Regular
+## Monthly GOTO Toastmasters Meeting
 
 **Tuesday 9 March 2027** &nbsp;·&nbsp; 5:30 PM AEDT &nbsp;·&nbsp; Melbourne CBD
 
@@ -36,7 +36,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Regular
+## Monthly GOTO Toastmasters Meeting
 
 **Tuesday 13 April 2027** &nbsp;·&nbsp; 5:30 PM AEST &nbsp;·&nbsp; Melbourne CBD
 
@@ -44,7 +44,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Regular
+## Monthly GOTO Toastmasters Meeting
 
 **Tuesday 11 May 2027** &nbsp;·&nbsp; 5:30 PM AEST &nbsp;·&nbsp; Melbourne CBD
 
@@ -52,7 +52,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Special
+## Special Event
 
 **Tuesday 25 May 2027** &nbsp;·&nbsp; 5:30 PM AEST &nbsp;·&nbsp; Melbourne CBD
 
@@ -60,7 +60,7 @@ _This page updates automatically from the meeting schedule._
 
 ---
 
-## Regular
+## Monthly GOTO Toastmasters Meeting
 
 **Tuesday 15 June 2027** &nbsp;·&nbsp; 5:30 PM AEST &nbsp;·&nbsp; Melbourne CBD
 
@@ -74,7 +74,8 @@ _This page updates automatically from the meeting schedule._
   "@graph": [
     {
       "@type": "Event",
-      "name": "Special",
+      "name": "Special Event",
+      "description": "A special event outside the monthly dinner meeting. These are often held online or at a different venue — check the booking link for the location.",
       "startDate": "2027-01-24T17:30:00+11:00",
       "endDate": "2027-01-24T21:30:00+11:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -98,15 +99,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Regular",
+      "name": "Monthly GOTO Toastmasters Meeting",
+      "description": "Our monthly dinner meeting in the Melbourne CBD: dinner together and a full Toastmasters programme of prepared speeches, table topics and evaluations. Guests are welcome.",
       "startDate": "2027-02-09T17:30:00+11:00",
       "endDate": "2027-02-09T21:30:00+11:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -130,15 +136,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Special",
+      "name": "Special Event",
+      "description": "A special event outside the monthly dinner meeting. These are often held online or at a different venue — check the booking link for the location.",
       "startDate": "2027-02-23T17:30:00+11:00",
       "endDate": "2027-02-23T21:30:00+11:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -162,15 +173,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Regular",
+      "name": "Monthly GOTO Toastmasters Meeting",
+      "description": "Our monthly dinner meeting in the Melbourne CBD: dinner together and a full Toastmasters programme of prepared speeches, table topics and evaluations. Guests are welcome.",
       "startDate": "2027-03-09T17:30:00+11:00",
       "endDate": "2027-03-09T21:30:00+11:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -194,15 +210,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Regular",
+      "name": "Monthly GOTO Toastmasters Meeting",
+      "description": "Our monthly dinner meeting in the Melbourne CBD: dinner together and a full Toastmasters programme of prepared speeches, table topics and evaluations. Guests are welcome.",
       "startDate": "2027-04-13T17:30:00+10:00",
       "endDate": "2027-04-13T21:30:00+10:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -226,15 +247,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Regular",
+      "name": "Monthly GOTO Toastmasters Meeting",
+      "description": "Our monthly dinner meeting in the Melbourne CBD: dinner together and a full Toastmasters programme of prepared speeches, table topics and evaluations. Guests are welcome.",
       "startDate": "2027-05-11T17:30:00+10:00",
       "endDate": "2027-05-11T21:30:00+10:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -258,15 +284,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Special",
+      "name": "Special Event",
+      "description": "A special event outside the monthly dinner meeting. These are often held online or at a different venue — check the booking link for the location.",
       "startDate": "2027-05-25T17:30:00+10:00",
       "endDate": "2027-05-25T21:30:00+10:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -290,15 +321,20 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     },
     {
       "@type": "Event",
-      "name": "Regular",
+      "name": "Monthly GOTO Toastmasters Meeting",
+      "description": "Our monthly dinner meeting in the Melbourne CBD: dinner together and a full Toastmasters programme of prepared speeches, table topics and evaluations. Guests are welcome.",
       "startDate": "2027-06-15T17:30:00+10:00",
       "endDate": "2027-06-15T21:30:00+10:00",
       "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -322,9 +358,13 @@ _This page updates automatically from the meeting schedule._
         "description": "Standard guest fee covering the meal. Booking early may be cheaper and booking at late notice more expensive.",
         "price": "55",
         "priceCurrency": "AUD",
+        "availability": "https://schema.org/InStock",
         "url": "https://www.eventbrite.com.au/o/goto-toastmasters-111570638511"
       },
       "organizer": {
+        "@id": "https://gototoastmasters.com.au/#organization"
+      },
+      "performer": {
         "@id": "https://gototoastmasters.com.au/#organization"
       }
     }
@@ -332,4 +372,4 @@ _This page updates automatically from the meeting schedule._
 }
 </script>
 
-<!-- goto-publish-pipeline code-version: 027ca8565f47 -->
+<!-- goto-publish-pipeline code-version: 53acb6de72e2 -->
